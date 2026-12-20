@@ -20,16 +20,16 @@ function token(): string | null {
   return (Deno.env.get("GITHUB_DISPATCH_TOKEN") ?? "").trim() || null;
 }
 
-/** True when a run of the worker is already waiting or running. */
+/** True when a run of the worker is already waiting or running (checks the 20 newest runs). */
 export async function workerBusy(): Promise<boolean> {
   const t = token();
   if (!t) throw new Error("GITHUB_DISPATCH_TOKEN is not configured");
-  for (const status of ["queued", "in_progress", "pending", "waiting", "requested"]) {
-    const res = await fetch(`${API}/runs?status=${status}&per_page=1`, { headers: headers(t) });
-    if (!res.ok) throw new Error(`GitHub runs lookup returned HTTP ${res.status}`);
-    if (((await res.json()).total_count ?? 0) > 0) return true;
-  }
-  return false;
+  const res = await fetch(`${API}/runs?per_page=20`, { headers: headers(t) });
+  if (!res.ok) throw new Error(`GitHub runs lookup returned HTTP ${res.status}`);
+  const runs: { id: number; status: string }[] = (await res.json()).workflow_runs ?? [];
+  const active = runs.filter((r) => r.status !== "completed");
+  if (active.length) console.log(`Worker busy runs=${active.map((r) => `${r.id}:${r.status}`).join(",")}`);
+  return active.length > 0;
 }
 
 /** Dispatch one real (non-dry-run) batch. Returns false, never throws, on failure. */
