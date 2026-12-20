@@ -2,8 +2,10 @@ name: Process queued Reels
 
 on:
   schedule:
-    # Offset from the top of the hour, when scheduled Actions are often busiest.
-    - cron: "3-59/5 * * * *"
+    # Slow backup only. Reels normally start this workflow on save (Supabase reel-webhook)
+    # and via the Supabase kick-worker cron; this hourly run needs no token, so it keeps
+    # processing if GITHUB_DISPATCH_TOKEN expires. Offset from the busy top of the hour.
+    - cron: "17 * * * *"
   workflow_dispatch:
     inputs:
       dry_run:

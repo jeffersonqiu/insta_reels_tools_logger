@@ -2,8 +2,11 @@
 // Body: {"url": "<instagram reel url>", "secret": "<WEBHOOK_SECRET>"} (what the iOS Shortcut sends).
 // Responses match the FastAPI endpoint: {"status":"queued","video_id"} |
 // {"status":"already_exists","video_id","processing_status"} | {"detail": "..."} on error.
+// After queuing, it also starts the GitHub Actions worker (run on save).
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { InvalidReelUrl, queueReel, safeEqual, stripSecret } from "../_shared/reel_queue.ts";
+import { dispatchWorker } from "../_shared/github_dispatch.ts";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -29,7 +32,13 @@ Deno.serve(async (req) => {
     auth: { persistSession: false },
   });
   try {
-    return json(await queueReel(db, payload.url));
+    const result = await queueReel(db, payload.url);
+    if (result.status === "queued") {
+      // Run on save: start the GitHub Actions worker without delaying the Shortcut's reply.
+      // If this fails, the reel stays queued and the kick-worker cron (every 5 min) retries.
+      EdgeRuntime.waitUntil(dispatchWorker("reel_saved"));
+    }
+    return json(result);
   } catch (exc) {
     if (exc instanceof InvalidReelUrl) return json({ detail: exc.message }, 400);
     console.error("Reel queue failed", (exc as { code?: string })?.code ?? (exc as Error)?.name);
