@@ -11,7 +11,7 @@ This is a **personal** project: one owner, service-role access to the database, 
 
 ## How it works
 
-1. **Input** — You share a Reel URL to your Shortcut (or call the webhook from `curl`). The backend receives `POST /api/webhook/reel` with the URL and a shared secret.
+1. **Input** — You share a Reel URL to your Shortcut (or call the webhook from `curl`). A Supabase Edge Function (`reel-webhook`) receives the URL and a shared secret and queues the Reel; a GitHub Actions worker processes the queue. See [docs/supabase-reel-inbox.md](docs/supabase-reel-inbox.md).
 2. **Pipeline** — Audio is pulled with **yt-dlp** (metadata includes the Reel **caption** when Instagram exposes it). **AssemblyAI** transcribes the audio. **Claude** turns transcript + caption into structured tool rows; when the caption spells a product name and the transcript mis-hears it, the extractor prefers the **caption spelling** for the tool `name`. Rows are deduplicated against existing tools in Postgres.
 3. **Storage** — **Supabase** holds videos, tools, links between them, and your per-tool status/notes.
 4. **UI** — **React** (Vite + Tailwind): **Overview** shows recent ingestion metrics; **Tools** lists the library with status tabs, **tag filters**, a **search** box (backed by `GET /api/tools?q=…`), and links to each source Reel / transcript where applicable.
@@ -22,7 +22,7 @@ This is a **personal** project: one owner, service-role access to the database, 
 
 ### From Instagram to your API (iOS)
 
-From a Reel, open **Share** → **Share to…** → choose **Track AI Reels** (Shortcuts). The shortcut posts the URL to `/api/webhook/reel` on your deployed backend.
+From a Reel, open **Share** → **Share to…** → choose **Track AI Reels** (Shortcuts). The shortcut posts the URL to the Supabase Edge Function `https://jypbhnevvqlbnhnwseaa.supabase.co/functions/v1/reel-webhook`.
 
 | Share | Choose the shortcut |
 |------|----------------------|
@@ -55,7 +55,7 @@ From a Reel, open **Share** → **Share to…** → choose **Track AI Reels** (S
 | Backend | FastAPI · Python 3.12 · `uv` |
 | Database | Supabase (Postgres) |
 | Frontend | React · Vite · Tailwind CSS |
-| Hosting (typical) | Railway (API) · Vercel (UI) |
+| Hosting (typical) | Supabase Edge Function (reel intake) · GitHub Actions (processing) · Vercel (UI); the former Railway API is retired |
 
 ---
 
@@ -253,7 +253,7 @@ Project V2 Step 7 adds a bounded GitHub Actions queue worker and temporary Insta
 1. Shortcuts → new shortcut **Track AI Reels**.
 2. First block: receive **URLs** from **Share Sheet**; if no input → **Continue**.
 3. **Get Shortcut Input**.
-4. **Get Contents of URL** — `POST` `https://<your-backend>/api/webhook/reel`, JSON body: `url` = Shortcut Input, `secret` = your webhook secret.
+4. **Get Contents of URL** — `POST` `https://jypbhnevvqlbnhnwseaa.supabase.co/functions/v1/reel-webhook`, JSON body: `url` = Shortcut Input, `secret` = your webhook secret.
 5. **Show Content**.
 6. Shortcut details → **Show in Share Sheet**.
 
@@ -261,7 +261,7 @@ Project V2 Step 7 adds a bounded GitHub Actions queue worker and temporary Insta
 
 ## 7) Optional Telegram Fallback
 
-Optional second input path: `backend/services/telegram_bot.py` forwards `instagram.com/reel/...` links to the same webhook logic.
+Optional second input path: the Telegram bot forwards `instagram.com/reel/...` links to the same queue. **Currently offline:** its webhook ran on Railway, which is gone; see [docs/supabase-reel-inbox.md](docs/supabase-reel-inbox.md).
 
 ---
 
@@ -296,7 +296,8 @@ Full checklist: **[DEPLOYMENT.md](./DEPLOYMENT.md)**.
 
 Summary:
 
-- **Railway (API):** repo-root **`Dockerfile`** with empty root directory, **or** root directory **`backend`** + `backend/Dockerfile`. See **DEPLOYMENT.md** if Railpack fails on the monorepo.
+- **Reel intake:** Supabase Edge Function `reel-webhook` (see [docs/supabase-reel-inbox.md](docs/supabase-reel-inbox.md)); processing runs in GitHub Actions.
+- **Railway (API) — retired, the service no longer exists:** repo-root **`Dockerfile`** with empty root directory, **or** root directory **`backend`** + `backend/Dockerfile`. See **DEPLOYMENT.md** if Railpack fails on the monorepo.
 - **Vercel (UI):** root directory `frontend`; `VITE_API_BASE_URL=https://<your-api-host>` (no trailing slash).
 - **Procfile** (non-Docker): `web: uv run uvicorn main:app --host 0.0.0.0 --port $PORT`
 

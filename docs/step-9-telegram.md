@@ -1,5 +1,7 @@
 # Step 9: private Telegram library assistant
 
+> **December 2026:** the Railway service this bot's webhook ran on no longer exists, so the bot is offline until its webhook is moved (see [supabase-reel-inbox.md](supabase-reel-inbox.md)). The steps below describe the former Railway setup.
+
 Use the existing FastAPI service on Railway; a separate polling service is unnecessary. The selected bot is `@jeqiu_insta_reel_bot`. Its token belongs only in Railway's `TELEGRAM_BOT_TOKEN`, never in source code, GitHub files, browser URLs, or chat.
 
 ## Setup

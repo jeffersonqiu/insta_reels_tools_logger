@@ -1,5 +1,7 @@
 # Deployment checklist — Railway (API) + Vercel (UI) + iOS Shortcut
 
+> **December 2026: Railway is retired.** The Railway service no longer exists (404 "Application not found"). Reel intake now runs as the Supabase Edge Function `reel-webhook`: see [docs/supabase-reel-inbox.md](docs/supabase-reel-inbox.md). Part 1 below is kept for history only. The web UI's API and the Telegram bot have not been moved yet.
+
 Use this after local smoke tests pass (`/health`, `/api/diagnostics/assemblyai`, webhook → tools in Supabase).
 
 **When you add API routes** (e.g. `/api/metrics/overview`), deploy **Railway (backend) before or together with** Vercel so the UI does not call missing endpoints.
@@ -134,15 +136,15 @@ Redeploy after adding the variable (or trigger a new deployment).
 2. First block: **Receive** … **URLs** from **Share Sheet**; **Allow Running When Not Connected** optional.
 3. Add **Get Shortcut Input** (or use provided URL from share sheet).
 4. Add **Get Contents of URL**:
-   - **URL**: `https://your-service.up.railway.app/api/webhook/reel`
+   - **URL**: `https://jypbhnevvqlbnhnwseaa.supabase.co/functions/v1/reel-webhook`
    - **Method**: POST
    - **Request Body**: JSON
    - **Add new field** `url` → map to **Shortcut Input** (the shared Reel link).
-   - **Add new field** `secret` → type your **`WEBHOOK_SECRET`** (same as Railway).
+   - **Add new field** `secret` → type your **`WEBHOOK_SECRET`** (same value as the Supabase Edge Function secret `WEBHOOK_SECRET`).
 5. Add **Show Result** or **Show Notification** so you see `queued` / `already_exists` / errors.
 6. Shortcut details → **Show in Share Sheet** → enable.
 
-**Test:** Open Instagram → share a Reel → your shortcut → confirm `processing`, then check Supabase / Vercel feed.
+**Test:** Open Instagram → share a Reel → your shortcut → confirm `queued`, then check Supabase / Vercel feed.
 
 ---
 
@@ -159,7 +161,7 @@ Redeploy after adding the variable (or trigger a new deployment).
 | Piece | URL / command |
 |-------|----------------|
 | Health | `GET https://<railway>/health` |
-| Webhook | `POST https://<railway>/api/webhook/reel` |
+| Webhook (reel intake) | `POST https://jypbhnevvqlbnhnwseaa.supabase.co/functions/v1/reel-webhook` |
 | Frontend env | `VITE_API_BASE_URL=https://<railway>` |
 
 If anything fails, check **Railway deploy logs** (build + runtime) and **browser DevTools → Network** on the Vercel site for the failing request host.

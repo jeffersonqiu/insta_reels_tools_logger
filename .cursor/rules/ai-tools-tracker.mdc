@@ -45,7 +45,7 @@ Every decision in this project is guided by three principles, in priority order:
 | Database | Supabase (Postgres) | Managed Postgres with a generous free tier (500 MB, no credit card required). Has a Python SDK, a web SQL editor for running migrations manually, and built-in Row Level Security. Chosen over raw Postgres on Railway (more ops) and Airtable (GUI-only, not codeable). |
 | Frontend | React + Tailwind CSS | React is what AI coding agents produce cleanest output for. Tailwind keeps styles inline in JSX — no separate CSS files, no class naming decisions. No component library is needed; keeping the bundle small avoids version conflicts. |
 | Frontend hosting | Vercel | Free tier for personal projects. Zero-config deployment on every GitHub push, automatic HTTPS, global CDN. No Nginx config, no SSL certificates, no server maintenance. |
-| Backend hosting | Railway | Free starter tier. Auto-detects `pyproject.toml` and `Procfile`. Environment variables set via a simple dashboard. Simpler cold start behaviour than Render on the free tier, and avoids the ops overhead of managing a raw VPS. |
+| Backend hosting | Railway (**retired Dec 2026** — reel intake moved to the Supabase Edge Function `reel-webhook`, see `docs/supabase-reel-inbox.md`) | Free starter tier. Auto-detects `pyproject.toml` and `Procfile`. Environment variables set via a simple dashboard. Simpler cold start behaviour than Render on the free tier, and avoids the ops overhead of managing a raw VPS. |
 | Transcription | AssemblyAI | Free tier includes roughly 5 hours of transcription per month — enough for dozens of Reels. Quality is on par with OpenAI Whisper. Chosen over Whisper API (no free tier) and local Whisper (requires GPU or is too slow on CPU, adds infra complexity). |
 | Video/audio download | yt-dlp | The most reliable open-source tool for downloading Instagram audio. Runs as a Python library call directly inside the backend — no separate service, no API credits, no rate limits. Chosen over Apify (external service with credit limits) and the Instagram API (does not expose video content). |
 | AI extraction + dedup | Claude API (`claude-sonnet-4-20250514`) | Used for two jobs: extracting structured tool data from transcripts, and making smart deduplication decisions by comparing existing vs. new tool records. Sonnet is the right balance of quality and cost for this volume. |
@@ -371,7 +371,7 @@ Write these instructions into the README (do not code them — this is a manual 
 2. Tap the first block → set **Receive** input type to **URLs**, source to **Share Sheet**. If there's no input: **Continue**.
 3. Add action: **Get Shortcut Input**
 4. Add action: **Get Contents of URL**
-   - URL: `https://your-railway-backend.up.railway.app/api/webhook/reel`
+   - URL: `https://jypbhnevvqlbnhnwseaa.supabase.co/functions/v1/reel-webhook` (Supabase Edge Function; the Railway backend is retired — see `docs/supabase-reel-inbox.md`)
    - Method: POST
    - Request Body: JSON
    - Add field (Text) → key: `url`, value: **Shortcut Input** variable
