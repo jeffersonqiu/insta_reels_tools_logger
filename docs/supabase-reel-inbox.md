@@ -18,14 +18,32 @@ secret, canonicalises the URL and inserts a `videos` row with `status='queued'`.
 already exists it returns that row, and it re-queues the reel if the earlier run failed. The
 GitHub Actions worker (`.github/workflows/process-reels.yml`) then processes the reel unchanged.
 
-| Response | Meaning |
-|---|---|
-| `200 {"status":"queued","video_id":…}` | New reel queued (or a failed one re-queued) |
-| `200 {"status":"already_exists","video_id":…,"processing_status":…}` | Already saved; nothing changed |
-| `400 {"detail":"Not an Instagram Reel URL"}` (etc.) | URL rejected |
-| `401 {"detail":"Invalid secret"}` | Wrong `secret` |
-| `422` | Body is not JSON with string `url` and `secret` |
-| `503 {"detail":"WEBHOOK_SECRET is not configured"}` | Function secret missing |
+Every response has a `message` written for a person; the Shortcut shows it as a notification. The other
+fields are for debugging (`status`, `video_id`, `retry`, `processing_status`, or `detail` on errors).
+
+| Case | HTTP | `message` |
+|---|---|---|
+| New post or reel queued | 200 | Saved to your AI tools library. |
+| Its last run failed; queued again | 200 | Trying this one again. It didn't go through last time. |
+| Already processed | 200 | Already saved to your library. |
+| Already queued or processing | 200 | Already saved. It's still being processed. |
+| Not an Instagram post/reel link | 400 | Not saved. That isn't a link to an Instagram post or reel. |
+| Wrong `secret` | 401 | Not saved. The secret in your shortcut is wrong. |
+| Not a POST | 405 | Not saved. Set the shortcut's method to POST. |
+| `url` or `secret` missing | 422 | Not saved. The shortcut didn't send a link and secret. |
+| Database error | 500 | Not saved. Something went wrong, please try again. |
+| `WEBHOOK_SECRET` not set | 503 | Not saved. The server is missing its secret. |
+
+"Saved" means the link is stored. Processing happens afterwards, so a later failure (for example expired
+Instagram cookies) is recorded in `videos.processing_error`, not in the notification.
+
+## Photo and carousel posts
+
+`/p/` links go through the same queue. When a post has no video, the worker downloads every slide and sends
+the images and the caption to Claude, which returns the usual knowledge item and tools plus the text on each
+image. That text is stored in `videos.transcript`, and `knowledge_items.source_type` is `instagram_post`.
+In a carousel that mixes photos and videos, each video slide is represented by its cover frame and its audio is not
+transcribed. Carousels made only of videos are handled like reels. Code: `backend/services/instagram_pictures.py`.
 
 Difference from Railway: an empty or missing `WEBHOOK_SECRET` now refuses every request (503).
 Before, it would have accepted an empty secret.
@@ -63,6 +81,15 @@ Public repo: Actions minutes are free, and run logs (which include reel links) a
 In **Track AI Reels** → **Get Contents of URL**, the URL is
 `https://jypbhnevvqlbnhnwseaa.supabase.co/functions/v1/reel-webhook`. Method, JSON body, `url` and
 `secret` are unchanged from the Railway setup.
+
+### Show the result as a notification
+
+1. Shortcuts app → **⋯** on **Track AI Reels**.
+2. Delete the last action (**Show Content** / **Show Result**).
+3. Add **Get Dictionary Value**: Get **Value** for `message` in **Contents of URL**.
+4. Add **Show Notification**. Replace the "Hello World" text with the **Dictionary Value** variable.
+5. Tap the arrow on that action to expand it, and set **Title** to `AI Tools Library`.
+6. Tap **Done**. The first run may ask to allow notifications: tap **Allow**.
 
 ## Still on Railway (currently down)
 

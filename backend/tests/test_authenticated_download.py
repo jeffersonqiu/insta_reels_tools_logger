@@ -33,6 +33,9 @@ def media(monkeypatch, tmp_path):
         def __enter__(self):
             return self
 
+        def add_info_extractor(self, extractor):
+            return None
+
         def __exit__(self, *args):
             return None
 

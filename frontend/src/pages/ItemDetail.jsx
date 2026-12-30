@@ -54,7 +54,7 @@ function ItemDetail() {
     <article className="space-y-6">
       <header>
         {back}
-        <p className="mt-4 font-mono text-[11px] uppercase tracking-wider text-ink-faint">Instagram Reel · Saved {savedDate(item.created_at)}</p>
+        <p className="mt-4 font-mono text-[11px] uppercase tracking-wider text-ink-faint">{item.source_type === 'instagram_post' ? 'Instagram post' : 'Instagram Reel'} · Saved {savedDate(item.created_at)}</p>
         <h1 className="mt-3 max-w-4xl font-display text-3xl font-bold leading-tight tracking-tight md:text-4xl">{item.title || 'Untitled Reel'}</h1>
         <div className="mt-4 flex flex-wrap gap-3">{(item.topics || []).map((topic) => <Link key={topic.id} to={`/topics/${topic.id}`} className="text-sm text-accent hover:underline">{topic.name} →</Link>)}</div>
         <div className="mt-4 flex flex-wrap gap-2">{(item.tags || []).map((tag) => <span key={tag} className="rounded-md bg-accent-dim px-2.5 py-1 text-xs text-accent">{tag}</span>)}</div>
@@ -87,11 +87,11 @@ function ItemDetail() {
       <section className="rounded-2xl border border-stroke bg-elevated/60 p-5">
         <h2 className="font-display text-lg font-semibold">Source</h2>
         <div className="mt-3 flex flex-wrap gap-x-5 gap-y-3 text-sm text-accent">
-          {source && <a href={source} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center hover:underline">Watch Reel ↗</a>}
+          {source && <a href={source} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center hover:underline">{item.source_type === 'instagram_post' ? 'View post' : 'Watch Reel'} ↗</a>}
           {video && <Link to={`/videos/${encodeURIComponent(video.id)}`} className="inline-flex min-h-[44px] items-center hover:underline">Video details & tool statuses →</Link>}
         </div>
         {video?.video_created_at && <p className="mt-2 text-sm text-ink-muted">Posted {video.video_created_at}</p>}
-        {[['Instagram caption', video?.caption], ['Transcript', video?.transcript]].map(([title, text]) => text ? <details key={title} className="mt-4 border-t border-stroke pt-4"><summary className="cursor-pointer py-2 text-sm font-medium">{title}</summary><p className="mt-3 whitespace-pre-wrap break-words text-sm leading-relaxed text-ink-muted">{text}</p></details> : null)}
+        {[['Instagram caption', video?.caption], [item.source_type === 'instagram_post' ? 'Text on the images' : 'Transcript', video?.transcript]].map(([title, text]) => text ? <details key={title} className="mt-4 border-t border-stroke pt-4"><summary className="cursor-pointer py-2 text-sm font-medium">{title}</summary><p className="mt-3 whitespace-pre-wrap break-words text-sm leading-relaxed text-ink-muted">{text}</p></details> : null)}
         {!video && <p className="mt-3 text-sm text-ink-muted">Source details are unavailable.</p>}
       </section>
     </article>

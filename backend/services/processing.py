@@ -5,7 +5,8 @@ from typing import Any
 from db.client import get_supabase
 from services.deduplicator import upsert_tools
 from services.downloader import cleanup_reel_audio, download_reel_audio
-from services.extractor import extract_knowledge
+from services.extractor import extract_knowledge, extract_picture_knowledge
+from services.instagram_pictures import PicturePost
 from services.knowledge import upsert_knowledge_item
 from services.transcriber import transcribe_audio_file
 
@@ -51,20 +52,33 @@ def process_reel(video_id: str, canonical_url: str) -> dict[str, Any]:
         claimed = True
         logger.info("video_id=%s canonical_url=%s state=processing attempt=%s", video_id, canonical_url, attempts)
 
-        audio_path, video_date, caption = download_reel_audio(canonical_url)
+        picture_post = None
+        try:
+            audio_path, video_date, caption = download_reel_audio(canonical_url)
+        except PicturePost as post:
+            picture_post = post
+            audio_path, video_date, caption = post.image_paths[0], post.post_date, post.caption
         supabase.table("videos").update(
             {"video_created_at": video_date.isoformat() if video_date else None, "caption": caption}
         ).eq("id", video_id).execute()
 
-        transcript = transcribe_audio_file(audio_path)
+        if picture_post:
+            # `transcript` holds the text read from the images, so search and Q&A cover it too.
+            knowledge, transcript = extract_picture_knowledge(picture_post.image_paths, caption)
+        else:
+            transcript = transcribe_audio_file(audio_path)
         supabase.table("videos").update({"transcript": transcript}).eq("id", video_id).execute()
 
-        knowledge = extract_knowledge(transcript, caption=caption)
+        if not picture_post:
+            knowledge = extract_knowledge(transcript, caption=caption)
         # videos.raw_extraction keeps its legacy shape (tool list); the full payload lives on knowledge_items.
         raw_tools = [t.model_dump() for t in knowledge.tools]
         supabase.table("videos").update({"raw_extraction": raw_tools}).eq("id", video_id).execute()
 
-        item_id = upsert_knowledge_item(supabase, video_id, canonical_url, knowledge)
+        item_id = upsert_knowledge_item(
+            supabase, video_id, canonical_url, knowledge,
+            source_type="instagram_post" if picture_post else "instagram_reel",
+        )
         logger.info("video_id=%s knowledge_item_id=%s saved", video_id, item_id)
 
         tool_ids = upsert_tools(knowledge.tools, video_id, video_date or dt.date.today())

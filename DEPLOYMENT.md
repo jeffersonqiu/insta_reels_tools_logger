@@ -141,10 +141,10 @@ Redeploy after adding the variable (or trigger a new deployment).
    - **Request Body**: JSON
    - **Add new field** `url` → map to **Shortcut Input** (the shared Reel link).
    - **Add new field** `secret` → type your **`WEBHOOK_SECRET`** (same value as the Supabase Edge Function secret `WEBHOOK_SECRET`).
-5. Add **Show Result** or **Show Notification** so you see `queued` / `already_exists` / errors.
+5. Add **Get Dictionary Value** (value for `message` in **Contents of URL**), then **Show Notification** with **Dictionary Value** as the text and `AI Tools Library` as the title.
 6. Shortcut details → **Show in Share Sheet** → enable.
 
-**Test:** Open Instagram → share a Reel → your shortcut → confirm `queued`, then check Supabase / Vercel feed.
+**Test:** Open Instagram → share a Reel → your shortcut → confirm the "Saved to your AI tools library." notification, then check Supabase / Vercel feed.
 
 ---
 

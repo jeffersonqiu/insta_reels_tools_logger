@@ -6,12 +6,15 @@ from typing import Any
 from models.schemas import KnowledgeExtraction
 
 
-def upsert_knowledge_item(supabase: Any, video_id: str, source_url: str, extraction: KnowledgeExtraction) -> str:
+def upsert_knowledge_item(
+    supabase: Any, video_id: str, source_url: str, extraction: KnowledgeExtraction,
+    source_type: str = "instagram_reel",
+) -> str:
     """Create or update the knowledge item for a video; retries reuse the same row. Returns its id."""
     dumped = extraction.model_dump()
     row = {
         "video_id": video_id,
-        "source_type": "instagram_reel",
+        "source_type": source_type,
         "source_url": source_url,
         "title": extraction.title,
         "summary": extraction.summary,

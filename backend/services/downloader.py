@@ -12,6 +12,7 @@ import warnings
 from yt_dlp import YoutubeDL
 
 from config import settings
+from services.instagram_pictures import InstagramIE, PicturePost, download_pictures
 
 logger = logging.getLogger(__name__)
 
@@ -83,6 +84,7 @@ def cleanup_reel_audio(audio_path: str) -> None:
 
 
 def download_reel_audio(instagram_url: str) -> tuple[str, dt.date | None, str | None]:
+    """Download a Reel's audio. Raises PicturePost, with its images saved, when the link is a picture post."""
     temp_dir = tempfile.mkdtemp(prefix="reel_audio_")
     output_template = os.path.join(temp_dir, "%(id)s.%(ext)s")
     options = {
@@ -106,7 +108,12 @@ def download_reel_audio(instagram_url: str) -> tuple[str, dt.date | None, str | 
             if cookiefile:
                 options["cookiefile"] = cookiefile
             with YoutubeDL(options) as ydl:
-                info = ydl.extract_info(instagram_url, download=True)
+                ydl.add_info_extractor(InstagramIE())
+                try:
+                    info = ydl.extract_info(instagram_url, download=True)
+                except PicturePost as post:
+                    download_pictures(ydl, post, temp_dir)
+                    raise
             # After download, real path is often in info["filepath"], not prepare_filename(info)
             filepath = info.get("filepath") if isinstance(info, dict) else None
             if not filepath or not os.path.exists(filepath):
@@ -136,15 +143,17 @@ def download_reel_audio(instagram_url: str) -> tuple[str, dt.date | None, str | 
         caption = _caption_from_ytdlp_info(info if isinstance(info, dict) else None)
 
         return filepath, parsed_date, caption
+    except PicturePost:
+        raise  # the caller owns the downloaded images
     except Exception as exc:
         shutil.rmtree(temp_dir, ignore_errors=True)
         if isinstance(exc, DownloadError):
             raise
         message = str(exc).lower()
         if any(word in message for word in ("login required", "log in", "rate-limit", "rate limit", "cookies", "requested content is not available")):
-            raise DownloadError("Instagram requires login or is rate-limiting downloads. Refresh INSTAGRAM_COOKIES_B64 and resubmit the Reel.") from None
+            raise DownloadError("Instagram requires login or is rate-limiting downloads. Refresh INSTAGRAM_COOKIES_B64 and share the post again.") from None
         if "private" in message:
-            raise DownloadError("Instagram Reel is private or inaccessible.") from exc
+            raise DownloadError("Instagram post is private or inaccessible.") from exc
         if "unsupported url" in message:
             raise DownloadError("Invalid Instagram Reel URL.") from exc
-        raise DownloadError(f"Failed to download reel audio: {exc}") from exc
+        raise DownloadError(f"Failed to download the post: {exc}") from exc

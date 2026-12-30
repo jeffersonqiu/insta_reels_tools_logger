@@ -109,7 +109,7 @@ function Library() {
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               {filtered.map((item) => (
                 <article key={item.id} className="rounded-2xl border border-stroke bg-elevated/90 p-5 shadow-card transition hover:border-accent/35">
-                  <p className="mb-3 font-mono text-[11px] uppercase tracking-wider text-ink-faint">Instagram Reel · Saved {savedDate(item.created_at)}</p>
+                  <p className="mb-3 font-mono text-[11px] uppercase tracking-wider text-ink-faint">{item.source_type === 'instagram_post' ? 'Instagram post' : 'Instagram Reel'} · Saved {savedDate(item.created_at)}</p>
                   <h2 className="font-display text-xl font-semibold leading-snug">
                     <Link to={`/items/${encodeURIComponent(item.id)}${params.size ? `?${params}` : ''}`} className="rounded outline-none hover:text-accent focus-visible:ring-2 focus-visible:ring-accent">
                       {item.title || 'Untitled Reel'}

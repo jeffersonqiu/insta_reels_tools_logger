@@ -10,7 +10,7 @@ Migration: `backend/db/migrations/005_knowledge_items.sql`. It creates a table a
 | --- | --- | --- |
 | `id` | UUID | Primary key; generated UUID |
 | `video_id` | UUID | Required, unique; references `videos(id)` with cascade deletion |
-| `source_type` | TEXT | Required; `instagram_reel` |
+| `source_type` | TEXT | Required; `instagram_reel` or `instagram_post` (photo/carousel) |
 | `source_url` | TEXT | Required; canonical source URL |
 | `title`, `summary` | TEXT | Nullable in storage |
 | `key_ideas`, `repositories`, `concepts`, `action_items` | JSONB | Required; `[]` |

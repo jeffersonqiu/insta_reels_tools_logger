@@ -194,7 +194,7 @@ def _stub_pipeline(monkeypatch, download=None):
     monkeypatch.setattr(
         processing, "extract_knowledge", lambda t, caption=None: KnowledgeExtraction(title="t", summary="s")
     )
-    monkeypatch.setattr(processing, "upsert_knowledge_item", lambda *a: "item-1")
+    monkeypatch.setattr(processing, "upsert_knowledge_item", lambda *a, **kw: "item-1")
     monkeypatch.setattr(processing, "upsert_tools", lambda tools, vid, d: ["t1"])
 
 

@@ -22,7 +22,7 @@ export function canonicalizeReelUrl(url: string): string {
     throw new InvalidReelUrl("Not an Instagram URL");
   }
   const match = PATH_RE.exec(parts.pathname);
-  if (!match) throw new InvalidReelUrl("Not an Instagram Reel URL");
+  if (!match) throw new InvalidReelUrl("Not an Instagram post or Reel URL");
   return `https://www.instagram.com/reel/${match[1]}/`;
 }
 
@@ -76,19 +76,21 @@ async function requeueFailed(db: Client, videoId: string): Promise<boolean> {
 }
 
 export type QueueResult =
-  | { status: "queued"; video_id: string }
+  | { status: "queued"; video_id: string; retry: boolean }
   | { status: "already_exists"; video_id: string; processing_status: string };
 
 /** Mirrors receive_reel() after the secret check. Throws InvalidReelUrl for bad links. */
 export async function queueReel(db: Client, url: string): Promise<QueueResult> {
   const canonicalUrl = canonicalizeReelUrl(url);
   const [video, created] = await createOrGetVideo(db, canonicalUrl);
+  // Resharing a post whose last run failed puts it back in the queue.
+  const retry = !created && video.status === "failed" && await requeueFailed(db, video.id);
   if (created) {
     console.log(`Reel accepted video_id=${video.id} status=queued`);
-  } else if (video.status === "failed" && await requeueFailed(db, video.id)) {
+  } else if (retry) {
     console.log(`Reel requeued video_id=${video.id} status=failed->queued`);
   } else {
     return { status: "already_exists", video_id: video.id, processing_status: video.status };
   }
-  return { status: "queued", video_id: video.id };
+  return { status: "queued", video_id: video.id, retry };
 }

@@ -12,7 +12,7 @@ This is a **personal** project: one owner, service-role access to the database, 
 ## How it works
 
 1. **Input** — You share a Reel URL to your Shortcut (or call the webhook from `curl`). A Supabase Edge Function (`reel-webhook`) receives the URL and a shared secret and queues the Reel; a GitHub Actions worker processes the queue. See [docs/supabase-reel-inbox.md](docs/supabase-reel-inbox.md).
-2. **Pipeline** — Audio is pulled with **yt-dlp** (metadata includes the Reel **caption** when Instagram exposes it). **AssemblyAI** transcribes the audio. **Claude** turns transcript + caption into structured tool rows; when the caption spells a product name and the transcript mis-hears it, the extractor prefers the **caption spelling** for the tool `name`. Rows are deduplicated against existing tools in Postgres.
+2. **Pipeline** — Audio is pulled with **yt-dlp** (metadata includes the Reel **caption** when Instagram exposes it). **AssemblyAI** transcribes the audio. Photo and carousel posts have no audio, so **Claude** reads their images instead. **Claude** turns transcript + caption into structured tool rows; when the caption spells a product name and the transcript mis-hears it, the extractor prefers the **caption spelling** for the tool `name`. Rows are deduplicated against existing tools in Postgres.
 3. **Storage** — **Supabase** holds videos, tools, links between them, and your per-tool status/notes.
 4. **UI** — **React** (Vite + Tailwind): **Overview** shows recent ingestion metrics; **Tools** lists the library with status tabs, **tag filters**, a **search** box (backed by `GET /api/tools?q=…`), and links to each source Reel / transcript where applicable.
 
@@ -254,8 +254,9 @@ Project V2 Step 7 adds a bounded GitHub Actions queue worker and temporary Insta
 2. First block: receive **URLs** from **Share Sheet**; if no input → **Continue**.
 3. **Get Shortcut Input**.
 4. **Get Contents of URL** — `POST` `https://jypbhnevvqlbnhnwseaa.supabase.co/functions/v1/reel-webhook`, JSON body: `url` = Shortcut Input, `secret` = your webhook secret.
-5. **Show Content**.
-6. Shortcut details → **Show in Share Sheet**.
+5. **Get Dictionary Value** — value for `message` in **Contents of URL**.
+6. **Show Notification** — body: **Dictionary Value**; title: `AI Tools Library`.
+7. Shortcut details → **Show in Share Sheet**.
 
 ---
 
