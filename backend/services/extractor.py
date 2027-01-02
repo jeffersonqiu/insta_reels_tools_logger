@@ -38,6 +38,8 @@ CAPTION_NAME_RULES = (
     "- Example: caption says \"ruflo\" but the transcript says \"ruflow\" → use \"ruflo\".\n"
     "- If the caption has no usable tool names (only emojis, generic text, or hashtags with no product name), "
     "infer names from the transcript only.\n"
+    "- Copy names and version numbers exactly as written. Products newer than your training data exist, so never "
+    "replace an unfamiliar name or version with one you know.\n"
     "- Do not copy unrelated hashtags as tool names unless they are clearly the product being featured.\n"
 )
 
@@ -101,8 +103,16 @@ def _call_claude(
     return "".join(block.text for block in msg.content if getattr(block, "text", None))
 
 
+def parse_json_reply(raw: str):
+    """Claude sometimes wraps its JSON in a markdown fence despite being told not to."""
+    text = raw.strip()
+    if text.startswith("```") and text.endswith("```"):
+        text = text[3:-3].removeprefix("json")
+    return json.loads(text)
+
+
 def _parse_knowledge(raw: str) -> KnowledgeExtraction:
-    payload = json.loads(raw)
+    payload = parse_json_reply(raw)
     if not isinstance(payload, dict):
         raise ValueError("Expected a JSON object.")
     return KnowledgeExtraction.model_validate(payload)
@@ -127,7 +137,7 @@ def extract_knowledge(transcript: str, caption: str | None = None) -> KnowledgeE
 
 def _parse_picture_knowledge(raw: str) -> tuple[KnowledgeExtraction, str]:
     knowledge = _parse_knowledge(raw)
-    slides = json.loads(raw).get("image_text")
+    slides = parse_json_reply(raw).get("image_text")
     if not isinstance(slides, list) or not all(isinstance(text, str) for text in slides):
         raise ValueError("Expected image_text to be a list of strings.")
     return knowledge, "\n\n".join(f"Slide {n}:\n{text.strip()}" for n, text in enumerate(slides, start=1))

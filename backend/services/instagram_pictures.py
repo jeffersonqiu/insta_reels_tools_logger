@@ -44,9 +44,10 @@ def _image_url(slide: dict) -> str | None:
 
 
 def picture_post_from_media(media: dict) -> PicturePost | None:
-    """None when every slide is a video: those keep the audio pipeline."""
+    """None when every slide is a video with something to listen to: those keep the audio pipeline."""
     slides = media.get("carousel_media") or [media]
-    if all(_is_video(slide) for slide in slides):
+    has_sound = any(slide.get("has_audio") is not False for slide in slides)
+    if all(_is_video(slide) for slide in slides) and has_sound:
         return None
     urls = [url for url in map(_image_url, slides) if url]
     if not urls:

@@ -1,6 +1,5 @@
 import datetime as dt
 import difflib
-import json
 from typing import Any
 
 from anthropic import Anthropic
@@ -8,6 +7,7 @@ from anthropic import Anthropic
 from config import settings
 from db.client import get_supabase
 from models.schemas import ToolExtraction
+from services.extractor import parse_json_reply
 
 
 def _normalize_name(name: str) -> str:
@@ -59,7 +59,7 @@ Respond ONLY with a JSON object:
         messages=[{"role": "user", "content": prompt}],
     )
     raw = "".join(block.text for block in resp.content if getattr(block, "text", None))
-    return json.loads(raw)
+    return parse_json_reply(raw)
 
 
 def _upsert_interaction_and_link(tool_id: str, video_id: str) -> None:

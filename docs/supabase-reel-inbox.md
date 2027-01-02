@@ -43,7 +43,7 @@ Instagram cookies) is recorded in `videos.processing_error`, not in the notifica
 the images and the caption to Claude, which returns the usual knowledge item and tools plus the text on each
 image. That text is stored in `videos.transcript`, and `knowledge_items.source_type` is `instagram_post`.
 In a carousel that mixes photos and videos, each video slide is represented by its cover frame and its audio is not
-transcribed. Carousels made only of videos are handled like reels. Code: `backend/services/instagram_pictures.py`.
+transcribed. Carousels made only of videos are handled like reels (only the largest video is transcribed), unless none has sound: then the cover frames are read. Code: `backend/services/instagram_pictures.py`.
 
 Difference from Railway: an empty or missing `WEBHOOK_SECRET` now refuses every request (503).
 Before, it would have accepted an empty secret.

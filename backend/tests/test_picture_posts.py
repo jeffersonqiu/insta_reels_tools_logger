@@ -29,8 +29,8 @@ def _photo(name="photo", widths=(1440, 1080, 640)):
         {"url": f"https://cdn.example/{url}.jpg", "width": w} for url, w in zip(urls, [*widths, widths[-1]])]}}
 
 
-def _video(name="clip"):
-    return {**_photo(name), "media_type": 2,
+def _video(name="clip", has_audio=True):
+    return {**_photo(name), "media_type": 2, "has_audio": has_audio,
             "video_versions": [{"url": f"https://cdn.example/{name}.mp4", "width": 720, "height": 1280}]}
 
 
@@ -48,6 +48,7 @@ def _post(*slides, **extra):
     (_post(_photo(widths=(2160, 1080, 640))), ["photo-1"]),
     (_post(_photo("one"), _photo("two")), ["one-0", "two-0"]),
     (_post(_video("clip"), _photo("two")), ["clip-0", "two-0"]),
+    (_post(_video("a", has_audio=False), _video("b", has_audio=False)), ["a-0", "b-0"]),
 ])
 def test_full_pictures_found_in_slide_order(media, expected):
     post = picture_post_from_media(media)
@@ -55,7 +56,7 @@ def test_full_pictures_found_in_slide_order(media, expected):
     assert post.caption == "Try ruflo" and post.post_date == dt.date(2026, 1, 2)
 
 
-@pytest.mark.parametrize("media", [_post(_video()), _post(_video("a"), _video("b")), _post({}), _post({}, caption=None)])
+@pytest.mark.parametrize("media", [_post(_video()), _post(_video("a", has_audio=False), _video("b")), _post({}), _post({}, caption=None)])
 def test_posts_without_pictures_stay_on_the_audio_pipeline(media):
     assert picture_post_from_media(media) is None
 
@@ -155,6 +156,12 @@ def test_bad_reply_is_retried_once_then_fails(monkeypatch, slides):
     monkeypatch.setattr(extractor, "_call_claude", lambda *a, **kw: _reply(image_text=None))
     with pytest.raises(extractor.ExtractionError):
         extractor.extract_picture_knowledge(slides)
+
+
+def test_reply_in_a_markdown_fence_is_accepted(monkeypatch, slides):
+    monkeypatch.setattr(extractor.settings, "anthropic_api_key", "test")
+    monkeypatch.setattr(extractor, "_call_claude", lambda *a, **kw: f"```json\n{_reply()}\n```")
+    assert extractor.extract_picture_knowledge(slides)[0].tools[0].name == "ruflo"
 
 
 # --- whole worker step -------------------------------------------------------------
