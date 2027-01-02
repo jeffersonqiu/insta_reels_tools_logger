@@ -105,8 +105,18 @@ def download_reel_audio(instagram_url: str) -> tuple[str, dt.date | None, str | 
             cookiefile = _cookiefile_from_b64(cookie_dir)
             if cookiefile:
                 options["cookiefile"] = cookiefile
-            with YoutubeDL(options) as ydl:
-                info = ydl.extract_info(instagram_url, download=True)
+            try:
+                with YoutubeDL(options) as ydl:
+                    info = ydl.extract_info(instagram_url, download=True)
+            except Exception:
+                if not cookiefile:
+                    raise
+                # Instagram often rejects a saved login used from a hosted runner.
+                # Public posts do not need one.
+                logger.warning("Download with Instagram cookies failed; retrying without them.")
+                del options["cookiefile"]
+                with YoutubeDL(options) as ydl:
+                    info = ydl.extract_info(instagram_url, download=True)
             # After download, real path is often in info["filepath"], not prepare_filename(info)
             filepath = info.get("filepath") if isinstance(info, dict) else None
             if not filepath or not os.path.exists(filepath):
