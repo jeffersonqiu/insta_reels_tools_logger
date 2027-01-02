@@ -164,6 +164,31 @@ def test_reply_in_a_markdown_fence_is_accepted(monkeypatch, slides):
     assert extractor.extract_picture_knowledge(slides)[0].tools[0].name == "ruflo"
 
 
+def _named(name):
+    return json.dumps({"title": name, "summary": "s", "image_text": ["Meet Foo-6.3 Star"],
+                       "tools": [{"name": name, "functionality": "f", "problem_solved": "p", "tags": []}]})
+
+
+@pytest.mark.parametrize("kind", ["reel", "pictures"])
+@pytest.mark.parametrize("first, calls", [("Foo-4o Star", 2), ("Foo 6.3 Star", 1), ("Foo", 1)])
+def test_version_not_in_the_post_is_sent_back_once(monkeypatch, slides, kind, first, calls):
+    seen = []
+
+    def claude(prompt, **kw):
+        seen.append(prompt)
+        return _named(first if len(seen) == 1 else "Foo-6.3 Star")
+
+    monkeypatch.setattr(extractor.settings, "anthropic_api_key", "test")
+    monkeypatch.setattr(extractor, "_call_claude", claude)
+    if kind == "reel":
+        knowledge = extractor.extract_knowledge("", caption="Foo-6.3 Star is out")
+    else:
+        knowledge = extractor.extract_picture_knowledge(slides, "Foo-6.3 Star is out")[0]
+    assert len(seen) == calls
+    assert knowledge.tools[0].name == ("Foo-6.3 Star" if calls == 2 else first)
+    assert ("Foo-4o Star" in str(seen[-1])) == (calls == 2)
+
+
 # --- whole worker step -------------------------------------------------------------
 
 def test_carousel_is_saved_to_the_library(instagram, monkeypatch, tmp_path):

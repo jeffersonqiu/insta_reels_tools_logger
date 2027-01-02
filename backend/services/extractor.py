@@ -1,5 +1,7 @@
 import base64
 import json
+import logging
+import re
 from pathlib import Path
 
 from anthropic import Anthropic
@@ -7,6 +9,8 @@ from anthropic import Anthropic
 from config import settings
 from models.schemas import KnowledgeExtraction, ToolExtraction
 from services.instagram_pictures import picture_media_type
+
+logger = logging.getLogger(__name__)
 
 ALLOWED_TAGS = [
     "coding",
@@ -118,11 +122,41 @@ def _parse_knowledge(raw: str) -> KnowledgeExtraction:
     return KnowledgeExtraction.model_validate(payload)
 
 
+def _squash(text: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", text.lower())
+
+
+def _names_not_in_source(knowledge: KnowledgeExtraction, source: str) -> list[str]:
+    """Tool names with a version the post never mentions, e.g. a new "GPT-9" rewritten as an older one."""
+    known = _squash(source)
+    return [
+        tool.name for tool in knowledge.tools
+        if any(re.search(r"\d", word) and _squash(word) not in known for word in tool.name.split())
+    ]
+
+
+def _correction_note(names: list[str]) -> str:
+    return (
+        f"\n\n## CORRECTION\nA previous answer used these names, which do not appear in this post: {', '.join(names)}. "
+        "The post names a product you may not know. Use its exact wording for that product in every field, "
+        "including title and summary, and list it only once."
+    )
+
+
 def extract_knowledge(transcript: str, caption: str | None = None) -> KnowledgeExtraction:
     if not settings.anthropic_api_key:
         raise ExtractionError("ANTHROPIC_API_KEY is missing.")
 
     user_prompt = _build_extraction_user_prompt(transcript, caption)
+    knowledge = _extract_knowledge(user_prompt)
+    wrong = _names_not_in_source(knowledge, user_prompt)
+    if wrong:
+        logger.warning("Names not in the post, asking again: %s", wrong)
+        knowledge = _extract_knowledge(user_prompt + _correction_note(wrong))
+    return knowledge
+
+
+def _extract_knowledge(user_prompt: str) -> KnowledgeExtraction:
     raw = _call_claude(user_prompt)
     try:
         return _parse_knowledge(raw)
@@ -162,6 +196,15 @@ def extract_picture_knowledge(image_paths: list[str], caption: str | None = None
         })
     content.append({"type": "text", "text": f"## INSTAGRAM CAPTION (post text)\n{(caption or '').strip() or '(none)'}"})
 
+    knowledge, image_text = _extract_picture_knowledge(content)
+    wrong = _names_not_in_source(knowledge, f"{caption or ''}\n{image_text}")
+    if wrong:
+        logger.warning("Names not in the post, asking again: %s", wrong)
+        return _extract_picture_knowledge([*content, {"type": "text", "text": _correction_note(wrong)}])
+    return knowledge, image_text
+
+
+def _extract_picture_knowledge(content: list[dict]) -> tuple[KnowledgeExtraction, str]:
     # Text-heavy carousels need room for image_text on top of the usual fields.
     options = {"system": PICTURE_PROMPT, "max_tokens": 12000}
     try:
