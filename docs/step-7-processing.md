@@ -37,7 +37,7 @@ GitHub scheduled workflows are polling, not an immediate or guaranteed delivery 
 
 At download time the backend decodes and validates the file, retains only Instagram-domain cookies, writes a file with owner-only permissions, and passes its path as yt-dlp's `cookiefile`. That directory is deleted after extraction, including failures. It is separate from the audio directory, so fallback audio selection cannot accidentally select a cookie file. Invalid cookie errors do not print cookie values.
 
-Session cookies with expiry zero are supported. Absent or expired cookies allow an unauthenticated public-access attempt; a login/rate-limit failure gives an actionable instruction to refresh the cookie secret and resubmit the Reel. Cookies do not guarantee that Instagram will accept a hosted runner's requests.
+Session cookies with expiry zero are supported. Absent or expired cookies allow an unauthenticated public-access attempt; a login/rate-limit failure gives an actionable instruction to refresh the cookie secret and resubmit the Reel. Cookies do not guarantee that Instagram will accept a hosted runner's requests. If Instagram rejects them, the worker retries without them, which is enough for public posts. That public route needs yt-dlp's `curl-cffi` extra (already in `pyproject.toml`). If every download starts failing, update yt-dlp first: `uv lock --upgrade-package yt-dlp`.
 
 The downloaded media directory is also removed on download failure or when processing finishes, including failures before transcription. Missing transcription credentials no longer leave the audio file behind.
 

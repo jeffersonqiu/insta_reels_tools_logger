@@ -83,6 +83,16 @@ def cleanup_reel_audio(audio_path: str) -> None:
         shutil.rmtree(parent, ignore_errors=True)
 
 
+def _fetch(instagram_url: str, options: dict, directory: str) -> dict:
+    with YoutubeDL(options) as ydl:
+        ydl.add_info_extractor(InstagramIE())
+        try:
+            return ydl.extract_info(instagram_url, download=True)
+        except PicturePost as post:
+            download_pictures(ydl, post, directory)
+            raise
+
+
 def download_reel_audio(instagram_url: str) -> tuple[str, dt.date | None, str | None]:
     """Download a Reel's audio. Raises PicturePost, with its images saved, when the link is a picture post."""
     temp_dir = tempfile.mkdtemp(prefix="reel_audio_")
@@ -107,17 +117,22 @@ def download_reel_audio(instagram_url: str) -> tuple[str, dt.date | None, str | 
             cookiefile = _cookiefile_from_b64(cookie_dir)
             if cookiefile:
                 options["cookiefile"] = cookiefile
-            with YoutubeDL(options) as ydl:
-                ydl.add_info_extractor(InstagramIE())
-                try:
-                    info = ydl.extract_info(instagram_url, download=True)
-                except PicturePost as post:
-                    download_pictures(ydl, post, temp_dir)
+            try:
+                info = _fetch(instagram_url, options, temp_dir)
+            except PicturePost:
+                raise
+            except Exception:
+                if not cookiefile:
                     raise
+                # Instagram often rejects a saved login used from a hosted runner.
+                # Public posts do not need one.
+                logger.warning("Download with Instagram cookies failed; retrying without them.")
+                del options["cookiefile"]
+                info = _fetch(instagram_url, options, temp_dir)
             # After download, real path is often in info["filepath"], not prepare_filename(info)
             filepath = info.get("filepath") if isinstance(info, dict) else None
             if not filepath or not os.path.exists(filepath):
-                filepath = ydl.prepare_filename(info)
+                filepath = YoutubeDL(options).prepare_filename(info)
             if not os.path.exists(filepath):
                 # Fallback: largest non-temp file under temp_dir
                 candidates: list[str] = []

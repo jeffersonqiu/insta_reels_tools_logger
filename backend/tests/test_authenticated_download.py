@@ -109,6 +109,34 @@ def test_login_failure_is_actionable_and_deletes_cookies_and_audio(media, monkey
     assert list(tmp_path.iterdir()) == []
 
 
+def test_rejected_cookies_retry_as_public_access(media, monkeypatch, tmp_path, caplog):
+    monkeypatch.setattr(downloader.settings, "instagram_cookies_b64", base64.b64encode(_cookies().encode()).decode())
+    original = media[1].extract_info
+    attempts = []
+
+    def reject_login(self, *args, **kwargs):
+        attempts.append("cookiefile" in self.options)
+        if attempts[-1]:
+            raise RuntimeError("login required PRIVATE_VALUE")
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(media[1], "extract_info", reject_login)
+    audio, _, caption = downloader.download_reel_audio("https://www.instagram.com/reel/A/")
+    assert attempts == [True, False] and caption == "caption"
+    assert "retrying without" in caplog.text and "PRIVATE_VALUE" not in caplog.text
+    downloader.cleanup_reel_audio(audio)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_impersonation_is_installed():
+    """yt-dlp only tries Instagram's public route when curl-cffi is available."""
+    from yt_dlp import YoutubeDL
+    from yt_dlp.networking.impersonate import ImpersonateTarget
+
+    with YoutubeDL({"quiet": True}) as ydl:
+        assert ydl._impersonate_target_available(ImpersonateTarget())
+
+
 def test_cookie_file_cannot_satisfy_missing_audio(media, monkeypatch, tmp_path):
     monkeypatch.setattr(downloader.settings, "instagram_cookies_b64", base64.b64encode(_cookies().encode()).decode())
     monkeypatch.setattr(media[1], "extract_info", lambda *a, **kw: {})

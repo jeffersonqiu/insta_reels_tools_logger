@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from yt_dlp.utils import ExtractorError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -21,60 +22,41 @@ COOKIES = ("# Netscape HTTP Cookie File\n"
            ".instagram.com\tTRUE\t/\tTRUE\t4102444800\tsessionid\tPRIVATE_VALUE\n")
 
 
-def _candidates(name, *widths):
-    return {"candidates": [{"url": f"https://cdn.example/{name}-{w}.jpg", "width": w, "height": w} for w in widths]}
+def _photo(name="photo", widths=(1440, 1080, 640)):
+    """Largest first, then a square crop, as Instagram sends them. Logged out, widths are None."""
+    urls = [f"{name}-{n}" for n in range(len(widths))] + [f"{name}-crop"]
+    return {"media_type": 1, "image_versions2": {"candidates": [
+        {"url": f"https://cdn.example/{url}.jpg", "width": w} for url, w in zip(urls, [*widths, widths[-1]])]}}
 
 
-def _api_photo(name="photo"):
-    return {"media_type": 1, "image_versions2": _candidates(name, 2160, 1080, 640)}
-
-
-def _api_video(name="clip"):
-    return {"media_type": 2, "image_versions2": _candidates(name, 1080),
+def _video(name="clip"):
+    return {**_photo(name), "media_type": 2,
             "video_versions": [{"url": f"https://cdn.example/{name}.mp4", "width": 720, "height": 1280}]}
 
 
-def _api_media(**extra):
-    return {"pk": "3500000000000000000", "taken_at": 1767312000, "caption": {"text": " Try ruflo "},
-            "user": {"username": "someone", "pk": "1"}, **extra}
-
-
-def _graphql_node(name, video=False):
-    return {"display_url": f"https://cdn.example/{name}.jpg", "is_video": video, "shortcode": name,
-            **({"video_url": f"https://cdn.example/{name}.mp4"} if video else {})}
-
-
-def _graphql_media(*children, **extra):
-    media = {"taken_at_timestamp": 1767312000, "owner": {"username": "someone"},
-             "edge_media_to_caption": {"edges": [{"node": {"text": "Try ruflo"}}]}, **extra}
-    if children:
-        media["edge_sidecar_to_children"] = {"edges": [{"node": c} for c in children]}
-    return media
+def _post(*slides, **extra):
+    media = {"pk": "3500000000000000000", "taken_at": 1767312000, "caption": {"text": " Try ruflo "},
+             "user": {"username": "someone", "pk": "1"}, **extra}
+    return {**media, **slides[0]} if len(slides) == 1 else {**media, "carousel_media": list(slides)}
 
 
 # --- detection ---------------------------------------------------------------
 
 @pytest.mark.parametrize("media, expected", [
-    (_api_media(**_api_photo()), ["photo-1080"]),
-    (_api_media(carousel_media=[_api_photo("one"), _api_photo("two")]), ["one-1080", "two-1080"]),
-    (_api_media(carousel_media=[_api_video("clip"), _api_photo("two")]), ["clip-1080", "two-1080"]),
-    (_graphql_media(**_graphql_node("solo")), ["solo"]),
-    (_graphql_media(_graphql_node("one"), _graphql_node("two")), ["one", "two"]),
+    (_post(_photo()), ["photo-0"]),
+    (_post(_photo(widths=(None, None))), ["photo-0"]),
+    (_post(_photo(widths=(2160, 1080, 640))), ["photo-1"]),
+    (_post(_photo("one"), _photo("two")), ["one-0", "two-0"]),
+    (_post(_video("clip"), _photo("two")), ["clip-0", "two-0"]),
 ])
-def test_pictures_found_in_slide_order(media, expected):
+def test_full_pictures_found_in_slide_order(media, expected):
     post = picture_post_from_media(media)
     assert post.image_urls == [f"https://cdn.example/{name}.jpg" for name in expected]
     assert post.caption == "Try ruflo" and post.post_date == dt.date(2026, 1, 2)
 
 
-@pytest.mark.parametrize("media", [
-    _api_media(**_api_video()),
-    _api_media(carousel_media=[_api_video("a"), _api_video("b")]),
-    _graphql_media(**_graphql_node("solo", video=True)),
-    _graphql_media(_graphql_node("a", video=True)),
-    _api_media(),
-])
-def test_video_only_posts_stay_on_the_audio_pipeline(media):
+@pytest.mark.parametrize("media", [_post(_video()), _post(_video("a"), _video("b")), _post({}), _post({}, caption=None)])
+def test_posts_without_pictures_stay_on_the_audio_pipeline(media):
     assert picture_post_from_media(media) is None
 
 
@@ -85,41 +67,41 @@ def instagram(monkeypatch, tmp_path):
     """Serve canned Instagram JSON and CDN bytes; nothing reaches the network."""
     monkeypatch.setattr(downloader.tempfile, "tempdir", str(tmp_path))
     monkeypatch.setattr(downloader.settings, "instagram_cookies_b64", "")
-    state = {"api": None, "graphql": None, "images": {}, "requested": []}
+    state = {"logged_in": None, "public": None, "images": {}, "requested": []}
 
     def fake_json(self, url, video_id, *args, **kwargs):
         if "/info/" in url:
-            return {"items": [state["api"]]} if state["api"] else {}
-        if "graphql" in url:
-            return {"data": {"xdt_shortcode_media": state["graphql"]}}
+            if not state["logged_in"]:
+                raise ExtractorError("Failed to parse JSON")  # what a rejected login looks like
+            return {"items": [state["logged_in"]]}
+        if url.endswith("/api/graphql"):
+            return {"data": {"xig_polaris_media": {"if_not_gated_logged_out": state["public"]}}}
         return {"status": "ok"}
 
     def fake_urlopen(self, request):
         state["requested"].append(request.url)
         return io.BytesIO(state["images"].get(request.url, JPEG + request.url.encode()))
 
-    monkeypatch.setattr(InstagramIE.__mro__[1], "_download_json", fake_json)
+    builtin = InstagramIE.__mro__[1]
+    monkeypatch.setattr(builtin, "_download_json", fake_json)
+    monkeypatch.setattr(builtin, "_download_webpage", lambda *a, **kw: '["LSD",[],{"token":"x"}')
     monkeypatch.setattr(downloader.YoutubeDL, "urlopen", fake_urlopen)
     return state
 
 
-@pytest.mark.parametrize("logged_in", [True, False])
-@pytest.mark.parametrize("carousel", [True, False])
-def test_picture_post_is_downloaded(instagram, monkeypatch, tmp_path, logged_in, carousel):
-    if logged_in:
+@pytest.mark.parametrize("login", ["accepted", "rejected", "none"])
+@pytest.mark.parametrize("slides", [1, 2])
+def test_picture_post_is_downloaded(instagram, monkeypatch, tmp_path, login, slides):
+    if login != "none":
         monkeypatch.setattr(downloader.settings, "instagram_cookies_b64", base64.b64encode(COOKIES.encode()).decode())
-        instagram["api"] = _api_media(
-            **({"carousel_media": [_api_photo("one"), _api_photo("two")]} if carousel else _api_photo("one")))
-    else:
-        nodes = [_graphql_node("one"), _graphql_node("two")]
-        instagram["graphql"] = _graphql_media(*nodes) if carousel else _graphql_media(**nodes[0])
+    instagram["logged_in" if login == "accepted" else "public"] = _post(*[_photo("one"), _photo("two")][:slides])
 
     with pytest.raises(PicturePost) as caught:
         downloader.download_reel_audio(URL)
 
     post = caught.value
     assert post.caption == "Try ruflo" and post.post_date == dt.date(2026, 1, 2)
-    assert len(post.image_paths) == len(instagram["requested"]) == (2 if carousel else 1)
+    assert len(post.image_paths) == len(instagram["requested"]) == slides
     for path, url in zip(post.image_paths, instagram["requested"]):
         assert Path(path).read_bytes() == JPEG + url.encode()
     downloader.cleanup_reel_audio(post.image_paths[0])
@@ -127,8 +109,8 @@ def test_picture_post_is_downloaded(instagram, monkeypatch, tmp_path, logged_in,
 
 
 def test_non_image_response_fails_the_post_and_leaves_nothing(instagram, tmp_path):
-    instagram["graphql"] = _graphql_media(_graphql_node("one"), _graphql_node("two"))
-    instagram["images"]["https://cdn.example/two.jpg"] = b"<html>expired</html>"
+    instagram["public"] = _post(_photo("one"), _photo("two"))
+    instagram["images"]["https://cdn.example/two-0.jpg"] = b"<html>expired</html>"
     with pytest.raises(downloader.DownloadError, match="Picture 2"):
         downloader.download_reel_audio(URL)
     assert list(tmp_path.iterdir()) == []
@@ -178,7 +160,7 @@ def test_bad_reply_is_retried_once_then_fails(monkeypatch, slides):
 # --- whole worker step -------------------------------------------------------------
 
 def test_carousel_is_saved_to_the_library(instagram, monkeypatch, tmp_path):
-    instagram["graphql"] = _graphql_media(_graphql_node("one"), _graphql_node("two"))
+    instagram["public"] = _post(_photo("one"), _photo("two"))
     db = FakeSupabase()
     db.tables["videos"] = [{"id": "v", "status": "queued", "attempt_count": 0}]
     monkeypatch.setattr(processing, "get_supabase", lambda: db)
